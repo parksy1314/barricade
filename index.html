@@ -579,10 +579,13 @@ function hostData(c,d){
   const dev=typeof d.dev==='string'?d.dev.slice(0,64):'';
   if(!dev||dev===DEV){c.send({t:'err',m:'방장과 같은 폰(브라우저)에서는 참가할 수 없어요. 친구 폰에서 들어와 주세요.'});setTimeout(()=>c.close(),400);return}
   const old=NET.guests.find(g=>g.dev===dev&&g!==c);
-  if(old){if(NET.started){c.send({t:'err',m:'이 폰은 이미 게임에 참가 중이에요.'});setTimeout(()=>c.close(),400);return}
-   NET.guests=NET.guests.filter(g=>g!==old);try{old.send({t:'err',m:'같은 폰의 다른 창에서 다시 들어와서 이 창은 연결을 끊었어요.'})}catch(_){}setTimeout(()=>{try{old.close()}catch(_){}},300)}
+  if(old){NET.guests=NET.guests.filter(g=>g!==old);try{old.send({t:'err',m:'같은 폰의 다른 창에서 다시 들어와서 이 창은 연결을 끊었어요.'})}catch(_){}setTimeout(()=>{try{old.close()}catch(_){}},300)}
   c.dev=dev;
-  if(NET.started||NET.guests.length>=3){c.send({t:'err',m:NET.started?'이미 게임이 시작된 방이에요.':'방이 가득 찼어요. (최대 4명)'});setTimeout(()=>c.close(),400);return}
+  if(NET.started){
+   const seat=Object.keys(NET.seatDev).map(Number).find(q=>NET.seatDev[q]===dev);
+   if(seat==null){c.send({t:'err',m:'이미 게임이 시작된 방이에요. 방장이 새 방을 만들면 들어올 수 있어요.'});setTimeout(()=>c.close(),400);return}
+   rejoin(c,seat);return}
+  if(NET.guests.length>=3){c.send({t:'err',m:NET.started?'이미 게임이 시작된 방이에요.':'방이 가득 찼어요. (최대 4명)'});setTimeout(()=>c.close(),400);return}
   if(!NET.guests.includes(c))NET.guests.push(c);lobbyUpdate();return}
  if(d.t!=='act'||!S||S.over||!NET.started)return;
  const seat=c.seat,a=d.a;
@@ -593,19 +596,28 @@ function hostData(c,d){
   if(mt){const r=tryWall(mt[1],+mt[2],+mt[3]);if(r.ok)return placeWall(seat,r.key)}}
  broadcast();
 }
+// same phone comes back: give its seat back (the computer was playing it)
+function rejoin(c,seat){
+ c.seat=seat;NET.guests.push(c);c.send({t:'seat',seat});
+ if(S&&S.active.includes(seat)&&S.types[seat]==='cpu'){
+  S.types[seat]='human';addLog(seat,'다시 들어왔어요.');
+  if(!S.over&&cur()===seat){epoch++;startTurn();return}}
+ draw();broadcast();
+}
 function hostClose(c){
  if(!NET||NET.role!=='host'||!NET.guests.includes(c))return;
  NET.guests=NET.guests.filter(x=>x!==c);
  if(!NET.started){lobbyUpdate();return}
  if(S&&c.seat!=null&&S.types[c.seat]==='human'){
-  S.types[c.seat]='cpu';addLog(c.seat,'연결이 끊겨서 컴퓨터가 대신 둬요.');
+  S.types[c.seat]='cpu';addLog(c.seat,'연결이 끊겨서 컴퓨터가 대신 둬요. 같은 폰으로 다시 들어오면 이어서 둘 수 있어요.');
   if(!S.over&&cur()===c.seat)startTurn();else{draw();broadcast()}}
 }
 $('hostStart').onclick=()=>{if(!NET||NET.role!=='host')return;
  const n=1+NET.guests.length;if(n<2)return;
  NET.started=true;$('hostStart').disabled=true;
  const seats=SEATS[n];NET.seat=seats[0];
- NET.guests.forEach((c,i)=>{c.seat=seats[i+1];c.send({t:'seat',seat:c.seat})});
+ NET.seatDev={};
+ NET.guests.forEach((c,i)=>{c.seat=seats[i+1];NET.seatDev[c.seat]=c.dev;c.send({t:'seat',seat:c.seat})});
  holdWake();hostNewGame();
 };
 function hostNewGame(){
