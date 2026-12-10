@@ -128,6 +128,7 @@ body.playing details{display:none}
         <div id="onStart" class="stack">
           <button class="btn" id="mkRoom">방 만들기</button>
           <p class="or">또는 친구가 알려준 방 코드로 참가</p>
+          <p class="small" id="joinHint" style="margin:0"></p>
           <div class="row"><input class="code" id="codeIn" maxlength="5" placeholder="코드" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" id="joinBtn">참가</button></div>
         </div>
         <div id="lobby" hidden>
@@ -185,7 +186,9 @@ body.playing details{display:none}
 
 <script>
 {
-const VER='2026-12-11d';
+const VER='2026-12-11e';
+// one id per browser (shared by all its tabs): one seat per phone
+const DEV=(()=>{try{let d=localStorage.getItem('cb2-dev');if(!d){d=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36));localStorage.setItem('cb2-dev',d)}return d}catch(_){return Math.random().toString(36).slice(2)}})();
 const N=9,U=64,CS=56,M=8,MID=4;
 const PL=[{name:'파랑',color:'#3b82f6'},{name:'초록',color:'#22c55e'},{name:'빨강',color:'#ef4444'},{name:'노랑',color:'#eab308'}];
 const WALLS={2:10,3:7,4:5};
@@ -539,6 +542,7 @@ function releaseWake(){try{wake&&wake.release()}catch(_){}wake=null}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&NET&&S&&!S.over)holdWake()});
 
 async function hostRoom(){
+ if(NET)return;
  showLobby();lobbyMsg('방을 만드는 중…');
  try{await loadPeer()}catch(e){lobbyMsg('연결 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');return}
  const code=mkCode(),peer=new Peer(pid(code));
@@ -572,6 +576,12 @@ function hostData(c,d){
  if(!NET||NET.role!=='host'||!d||typeof d!=='object')return;
  if(d.t==='hello'){
   if(d.v!==VER){c.send({t:'err',m:'버전이 달라요. 둘 다 페이지를 새로고침한 뒤 다시 들어와 주세요.'});setTimeout(()=>c.close(),400);return}
+  const dev=typeof d.dev==='string'?d.dev.slice(0,64):'';
+  if(!dev||dev===DEV){c.send({t:'err',m:'방장과 같은 폰(브라우저)에서는 참가할 수 없어요. 친구 폰에서 들어와 주세요.'});setTimeout(()=>c.close(),400);return}
+  const old=NET.guests.find(g=>g.dev===dev&&g!==c);
+  if(old){if(NET.started){c.send({t:'err',m:'이 폰은 이미 게임에 참가 중이에요.'});setTimeout(()=>c.close(),400);return}
+   NET.guests=NET.guests.filter(g=>g!==old);try{old.send({t:'err',m:'같은 폰의 다른 창에서 다시 들어와서 이 창은 연결을 끊었어요.'})}catch(_){}setTimeout(()=>{try{old.close()}catch(_){}},300)}
+  c.dev=dev;
   if(NET.started||NET.guests.length>=3){c.send({t:'err',m:NET.started?'이미 게임이 시작된 방이에요.':'방이 가득 찼어요. (최대 4명)'});setTimeout(()=>c.close(),400);return}
   if(!NET.guests.includes(c))NET.guests.push(c);lobbyUpdate();return}
  if(d.t!=='act'||!S||S.over||!NET.started)return;
@@ -608,26 +618,30 @@ function hostNewGame(){
 function ser(){return{players:S.players,byResign:!!S.byResign,gid:S.gid,mode:S.mode,active:S.active,types:S.types,pos:S.pos,left:S.left,walls:[...S.walls],last:S.last,turn:S.turn,over:S.over,log:S.log.slice(0,20)}}
 function broadcast(){if(!NET||NET.role!=='host'||!S)return;const st=ser();for(const c of NET.guests)if(c.open)try{c.send({t:'state',s:st})}catch(_){}}
 
+function backToJoin(m){const code=$('codeIn').value;leaveNet();tab('online');$('codeIn').value=code;$('joinHint').textContent=m;lobbyMsg('')}
 async function joinRoom(code){
+ if(NET)return;
  code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
  if(code.length!==5){lobbyMsg('');$('codeIn').focus();$('codeIn').placeholder='코드 5자리';return}
- showLobby();$('modeBox').hidden=true;lobbyMsg('방에 연결하는 중…');
+ $('joinHint').textContent='';showLobby();$('modeBox').hidden=true;lobbyMsg('방에 연결하는 중…');
  try{await loadPeer()}catch(e){lobbyMsg('연결 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');return}
  const peer=new Peer();NET={role:'guest',peer,code,seat:null,waiting:false};
  const tmo=setTimeout(()=>{if(NET?.peer===peer&&!NET.conn?.open)lobbyMsg('연결이 오래 걸려요. 코드를 확인하거나, 와이파이/데이터를 바꿔서 다시 시도해 보세요.')},12000);
  peer.on('open',()=>{if(NET?.peer!==peer)return;
   const c=peer.connect(pid(code),{reliable:true});NET.conn=c;
-  c.on('open',()=>{clearTimeout(tmo);c.send({t:'hello',v:VER});lobbyMsg('방에 들어왔어요. 방장이 시작하길 기다리는 중…')});
+  c.on('open',()=>{clearTimeout(tmo);c.send({t:'hello',v:VER,dev:DEV});lobbyMsg('방에 들어왔어요. 방장이 시작하길 기다리는 중…')});
   c.on('data',guestData);
   c.on('close',()=>{if(NET?.conn!==c)return;
-   if(S&&!S.over){S.over=true;draw();setMsg('방장과 연결이 끊겼어요. "설정으로"를 눌러 다시 들어가세요.')}else lobbyMsg('방장과 연결이 끊겼어요.')});
+   if(S&&!S.over){S.over=true;draw();setMsg('방장과 연결이 끊겼어요. "설정으로"를 눌러 다시 들어가세요.')}
+   else if(!S)backToJoin(NET.err||'방장과 연결이 끊겼어요.');
+   else lobbyMsg('방장과 연결이 끊겼어요.')});
  });
  peer.on('error',e=>{if(NET?.peer!==peer)return;clearTimeout(tmo);
-  lobbyMsg(e.type==='peer-unavailable'?'방을 찾을 수 없어요. 코드를 확인하거나 방장이 아직 화면을 열어 두었는지 확인해 주세요.':'연결 오류('+e.type+'). 다시 시도해 주세요.')});
+  backToJoin(e.type==='peer-unavailable'?'방을 찾을 수 없어요. 코드를 확인하거나 방장이 화면을 열어 두었는지 확인해 주세요.':'연결 오류('+e.type+'). 다시 시도해 주세요.')});
 }
 function guestData(d){
  if(!NET||NET.role!=='guest'||!d||typeof d!=='object')return;
- if(d.t==='err'){lobbyMsg(String(d.m||'연결이 거절됐어요.'));return}
+ if(d.t==='err'){NET.err=String(d.m||'연결이 거절됐어요.');lobbyMsg(NET.err);return}
  if(d.t==='lobby'){lobbyMsg(`방에 ${+d.n||0}명 있어요. 모드: ${MODES[d.mode]?MODES[d.mode].name:'-'}. 방장이 시작하길 기다리는 중…`);return}
  if(d.t==='seat'&&[0,1,2,3].includes(d.seat)){NET.seat=d.seat;return}
  if(d.t==='state')applyState(d.s);
@@ -656,7 +670,7 @@ $('joinBtn').onclick=()=>joinRoom($('codeIn').value);
 $('codeIn').addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom($('codeIn').value)});
 
 drawSetup();drawModes();drawCells();draw();
-{const q=new URLSearchParams(location.search).get('room');if(q){tab('online');$('codeIn').value=q.toUpperCase().slice(0,5);joinRoom(q)}}
+{const q=new URLSearchParams(location.search).get('room');if(q){tab('online');$('codeIn').value=q.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5);$('joinHint').textContent='초대받은 방 코드가 입력돼 있어요. 「참가」를 누르면 들어가요.'}}
 }
 </script>
 </body>
