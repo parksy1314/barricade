@@ -27,7 +27,7 @@ header{padding:20px max(4vw,16px) 6px;max-width:1240px;margin:auto}
 header h1{margin:0;font-size:clamp(32px,5vw,44px);line-height:1.05}
 header p{margin:4px 0 0;color:var(--mute)}
 </style>
-<header><h1>센터 바리케이드</h1><p>모서리에서 출발해 한가운데 깃발 칸에 먼저 들어가세요. 매 턴 한 칸 움직이거나, 벽을 세워 상대를 돌아가게 하세요.</p></header>
+<header><h1>센터 바리케이드</h1><p>매 턴 한 칸 움직이거나 벽을 세워 상대를 돌아가게 하세요. 중앙 깃발, 맞은편으로, 위로 경주 세 가지 모드가 있어요.</p></header>
 
 <style>
 main{max-width:1240px;margin:auto;padding:12px max(4vw,16px) 40px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
@@ -40,6 +40,12 @@ main{max-width:1240px;margin:auto;padding:12px max(4vw,16px) 40px;display:grid;g
 .pv{fill:var(--gold);opacity:.85;filter:drop-shadow(0 0 6px var(--gold));pointer-events:none}
 .pv.bad{fill:#ef4444;opacity:.55;filter:none}
 .pawn{transition:transform .22s ease;pointer-events:none}
+#world{transform-box:view-box;transform-origin:292px 292px;transition:transform .55s ease}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.mode{min-height:44px;border-radius:10px;border:2px solid #3a3a3a;background:#1a1a1a;color:var(--ink);font-family:Jua,sans-serif;font-size:16px;cursor:pointer;padding:4px}
+.mode.on{border-color:var(--gold);background:#3a3220}
+.mode:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#modeBox{margin-bottom:14px}#modeBox[hidden]{display:none}
 .dock{display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:wrap;margin:12px 4px 4px}
 .dock[hidden]{display:none}
 .piece{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 22px;border-radius:14px;border:2px solid #3a3a3a;background:#181818;color:var(--ink);font-family:Jua,sans-serif;font-size:20px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
@@ -83,7 +89,7 @@ details ul{padding-left:18px;margin:6px 0}
 </style>
 <main>
   <div class="frame"><svg id="board" viewBox="0 0 584 584" role="img" aria-label="게임 보드">
-    <g id="cells"></g><g id="hints"></g><g id="walls"></g><g id="pv"></g><g id="pawns"></g>
+    <g id="world"><g id="cells"></g><g id="hints"></g><g id="walls"></g><g id="pv"></g><g id="pawns"></g></g>
   </svg>
   <div class="dock" id="dock" hidden>
     <div class="piece" data-o="h"><span class="bar"></span>가로</div>
@@ -92,6 +98,7 @@ details ul{padding-left:18px;margin:6px 0}
   </div></div>
   <aside>
     <div id="setup">
+      <div id="modeBox"><h2 style="margin:0 0 8px;font-size:22px">모드</h2><div class="modes" id="modes"></div><p class="small" id="modeDesc"></p></div>
       <div class="tabs" role="tablist"><button class="tab on" data-tab="local">이 기기에서</button><button class="tab" data-tab="online">친구와 온라인</button></div>
       <div id="tLocal">
         <div id="rows"></div>
@@ -135,7 +142,10 @@ details ul{padding-left:18px;margin:6px 0}
         <li>어떤 플레이어든 중앙으로 가는 길이 <b>완전히 막히는</b> 벽은 세울 수 없어요.</li>
         <li>바로 앞에 다른 말이 있으면 뛰어넘을 수 있어요. 뒤가 막혀 있으면 대각선 옆으로 갑니다.</li>
         <li>벽 개수: 2인 10개, 3인 7개, 4인 5개.</li>
-        <li>중앙 깃발 칸에 먼저 들어가면 승리!</li>
+        <li><b>중앙 깃발</b>: 위·아래 줄 가운데에서 출발해 한가운데 깃발 칸에 먼저 들어가면 승리.</li>
+        <li><b>맞은편으로</b>: 아래 줄이나 위 줄에서 출발해 맞은편 끝 줄 아무 칸에 먼저 닿으면 승리. 순서대로 아래, 위, 아래, 위에 자리 잡아요. 내 말이 항상 아래에서 출발하도록 보드가 뒤집혀 보여요.</li>
+        <li><b>위로 경주</b>: 모두 맨 아래 줄에서 출발해 맨 위 줄 아무 칸에 먼저 닿으면 승리.</li>
+        <li>어떤 모드든 상대의 목적지 가는 길을 완전히 막을 수는 없어요.</li>
         <li>이동: 표시된 칸을 누르세요.</li>
         <li>벽: 보드 아래 "가로" 또는 "세로" 조각을 끌어서 보드 위 홈에 놓으세요. 놓을 수 있으면 금색, 안 되면 빨간색으로 보여요. 터치할 때는 벽이 손가락보다 조금 위에 표시돼요.</li>
         <li>PC에서는 칸 사이 홈을 바로 클릭해서 세울 수도 있어요.</li>
@@ -152,29 +162,38 @@ details ul{padding-left:18px;margin:6px 0}
 #over h2{font-size:40px;margin:0 0 6px;line-height:1.05}
 </style>
 <div id="ghost" hidden></div>
-<div id="over" hidden><div><h2 id="winTxt"></h2><p>중앙 깃발 칸에 가장 먼저 도착했어요.</p><p id="overNote" class="small" hidden>방장이 새 판을 시작할 수 있어요.</p><div class="row"><button class="btn" id="overBtn">한 판 더</button><button class="btn ghost" id="overClose">보드 보기</button></div></div></div>
+<div id="over" hidden><div><h2 id="winTxt"></h2><p>목적지에 가장 먼저 도착했어요.</p><p id="overNote" class="small" hidden>방장이 새 판을 시작할 수 있어요.</p><div class="row"><button class="btn" id="overBtn">한 판 더</button><button class="btn ghost" id="overClose">보드 보기</button></div></div></div>
 
 <script>
 {
-const VER='2026-12-11a';
-const N=9,U=64,CS=56,M=8,G=4;
-const SEATS={2:[0,2],3:[0,1,2],4:[0,1,2,3]};
-const PL=[
- {name:'파랑',color:'#3b82f6',start:[0,8]},
- {name:'초록',color:'#22c55e',start:[0,0]},
- {name:'빨강',color:'#ef4444',start:[8,0]},
- {name:'노랑',color:'#eab308',start:[8,8]}];
+const VER='2026-12-11c';
+const N=9,U=64,CS=56,M=8,MID=4;
+const PL=[{name:'파랑',color:'#3b82f6'},{name:'초록',color:'#22c55e'},{name:'빨강',color:'#ef4444'},{name:'노랑',color:'#eab308'}];
 const WALLS={2:10,3:7,4:5};
+const SEATS={2:[0,2],3:[0,1,2],4:[0,1,2,3]};
+const row=y=>Array.from({length:N},(_,x)=>[x,y]),col=x=>Array.from({length:N},(_,y)=>[x,y]);
+// players alternate: 1st bottom, 2nd top, 3rd bottom, 4th top
+function sides(act,xs){const n=act.length,bx=xs[n][0],tx=xs[n][1],st=[null,null,null,null],side=[0,0,0,0];let b=0,t=0;
+ act.forEach((p,i)=>{if(i%2===0){st[p]=[bx[b++],8];side[p]=0}else{st[p]=[tx[t++],0];side[p]=1}});return{st,side}}
+const MODES={
+ center:{name:'중앙 깃발',desc:'위·아래 줄 가운데에서 출발해 한가운데 깃발 칸에 먼저 들어가면 승리.',
+  build:act=>{const{st}=sides(act,{2:[[4],[4]],3:[[3,5],[4]],4:[[3,5],[3,5]]});return{start:st,goal:st.map(()=>[[MID,MID]]),view:[0,0,0,0]}}},
+ opposite:{name:'맞은편으로',desc:'아래나 위 끝 줄에서 출발해 맞은편 끝 줄에 먼저 닿으면 승리. 내 말은 항상 아래에서 위로 가요.',
+  build:act=>{const{st,side}=sides(act,{2:[[4],[4]],3:[[2,6],[4]],4:[[2,6],[2,6]]});return{start:st,goal:side.map(sd=>sd?row(8):row(0)),view:side.map(sd=>sd?180:0)}}},
+ race:{name:'위로 경주',desc:'모두 맨 아래 줄에서 출발해 맨 위 줄에 먼저 닿으면 승리.',
+  build:act=>{const xs={2:[2,6],3:[1,4,7],4:[1,3,5,7]}[act.length];const st=[null,null,null,null];act.forEach((p,i)=>st[p]=[xs[i],8]);return{start:st,goal:[0,1,2,3].map(()=>row(0)),view:[0,0,0,0]}}}
+};
 const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
 const $=id=>document.getElementById(id);
-const svg=$('board');
+const svg=$('board'),WORLD=$('world');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ctr=i=>M+i*U+CS/2;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-let S=null,epoch=0,pending=null,lastType='mouse',NET=null;
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let S=null,epoch=0,pending=null,lastType='mouse',NET=null,mode='center',rot=0;
 const types=['human','cpu','off','off'];
 try{const t=JSON.parse(localStorage.getItem('cb2-types'));if(Array.isArray(t)&&t.length===4)t.forEach((v,i)=>types[i]=v)}catch(e){}
+try{const m=localStorage.getItem('cb2-mode');if(MODES[m])mode=m}catch(e){}
 
 // ---- rules ----
 function blocked(W,x,y,nx,ny){
@@ -182,23 +201,25 @@ function blocked(W,x,y,nx,ny){
  if(ny!==y){const r=Math.min(y,ny);return W.has(`h${x},${r}`)||W.has(`h${x-1},${r}`)}
  const c=Math.min(x,nx);return W.has(`v${c},${y}`)||W.has(`v${c},${y-1}`);
 }
-function distMap(W){
- const d=new Array(N*N).fill(Infinity),q=[[G,G]];d[G*N+G]=0;
- while(q.length){const[x,y]=q.shift();for(const[dx,dy]of DIRS){const nx=x+dx,ny=y+dy;
+function bfs(W,cells){
+ const d=new Array(N*N).fill(Infinity),q=[];
+ for(const[x,y]of cells){d[y*N+x]=0;q.push([x,y])}
+ for(let h=0;h<q.length;h++){const[x,y]=q[h];for(const[dx,dy]of DIRS){const nx=x+dx,ny=y+dy;
   if(!blocked(W,x,y,nx,ny)&&d[ny*N+nx]===Infinity){d[ny*N+nx]=d[y*N+x]+1;q.push([nx,ny])}}}
  return d;
 }
+function dists(W){const cache={},out=[];for(const p of S.active){const k=S.gkey[p];out[p]=cache[k]||(cache[k]=bfs(W,S.goal[p]))}return out}
 const D=(d,[x,y])=>d[y*N+x];
+const isGoal=(p,[x,y])=>S.goal[p].some(c=>c[0]===x&&c[1]===y);
 function conflict(W,t,c,r){
  if(c<0||r<0||c>N-2||r>N-2||W.has(`${t}${c},${r}`))return true;
  if(t==='h')return W.has(`h${c-1},${r}`)||W.has(`h${c+1},${r}`)||W.has(`v${c},${r}`);
  return W.has(`v${c},${r-1}`)||W.has(`v${c},${r+1}`)||W.has(`h${c},${r}`);
 }
-// returns {ok,why,d}
 function tryWall(t,c,r){
  if(conflict(S.walls,t,c,r))return{ok:false,why:'다른 벽과 겹쳐요.'};
- const W2=new Set(S.walls);W2.add(`${t}${c},${r}`);const d=distMap(W2);
- for(const p of S.active)if(D(d,S.pos[p])===Infinity)return{ok:false,why:`${PL[p].name}의 길이 완전히 막혀요.`};
+ const W2=new Set(S.walls);W2.add(`${t}${c},${r}`);const d=dists(W2);
+ for(const p of S.active)if(D(d[p],S.pos[p])===Infinity)return{ok:false,why:`${PL[p].name}의 길이 완전히 막혀요.`};
  return{ok:true,d,key:`${t}${c},${r}`};
 }
 const occ=(x,y)=>S.active.some(p=>S.pos[p][0]===x&&S.pos[p][1]===y);
@@ -212,6 +233,7 @@ function legalMoves(p){
    if(!blocked(W,nx,ny,kx,ky)&&!occ(kx,ky)&&!out.some(m=>m[0]===kx&&m[1]===ky))out.push([kx,ky])}}
  return out;
 }
+function applyMode(T){const b=MODES[T.mode].build(T.active);T.start=b.start;T.goal=b.goal;T.gkey=b.goal.map(g=>JSON.stringify(g));T.views=b.view;return T}
 
 // ---- setup ----
 function drawSetup(){
@@ -219,21 +241,28 @@ function drawSetup(){
   <span class="chip" style="background:${p.color}"></span><span style="width:3em">${p.name}</span>
   <select data-i="${i}">${[['human','사람'],['cpu','컴퓨터'],['off','참가 안 함']].map(([v,t])=>`<option value="${v}" ${types[i]===v?'selected':''}>${t}</option>`).join('')}</select></label>`).join('');
 }
-$('rows').addEventListener('change',e=>{types[+e.target.dataset.i]=e.target.value;try{localStorage.setItem('cb2-types',JSON.stringify(types))}catch(_){}});
+function drawModes(){
+ $('modes').innerHTML=Object.entries(MODES).map(([k,m])=>`<button class="mode ${k===mode?'on':''}" data-m="${k}">${m.name}</button>`).join('');
+ $('modeDesc').textContent=MODES[mode].desc;
+}
+$('modes').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;mode=b.dataset.m;
+ try{localStorage.setItem('cb2-mode',mode)}catch(_){}drawModes();if(!S){drawCells();draw()}lobbyUpdate()});
+$('rows').addEventListener('change',e=>{types[+e.target.dataset.i]=e.target.value;try{localStorage.setItem('cb2-types',JSON.stringify(types))}catch(_){}if(!S)drawCells()});
 $('start').onclick=()=>{const a=[0,1,2,3].filter(i=>types[i]!=='off');
  if(a.length<2){$('setupErr').textContent='최소 2명이 참가해야 해요.';return}
  $('setupErr').textContent='';newGame(a)};
 $('again').onclick=()=>{leaveNet();epoch++;S=null;$('play').hidden=true;$('setup').hidden=false;drawCells();draw()};
-$('overBtn').onclick=()=>{$('over').hidden=true;if(NET){if(NET.role==='host')hostNewGame();return}newGame(S.active)};
+$('overBtn').onclick=()=>{$('over').hidden=true;if(NET){if(NET.role==='host')hostNewGame();return}newGame(S.active,S.types,S.mode)};
 $('overClose').onclick=()=>{$('over').hidden=true};
 
-function newGame(active,tps){
+function newGame(active,tps,m){
  epoch++;
- S={active,turn:0,types:(tps||types).slice(),gid:Date.now(),pos:PL.map(p=>p.start.slice()),left:PL.map(()=>WALLS[active.length]),
-  walls:new Set(),last:null,over:false,hist:[],log:[]};
+ S=applyMode({mode:m||mode,active,turn:0,types:(tps||types).slice(),gid:Date.now(),left:[0,1,2,3].map(()=>WALLS[active.length]),
+  walls:new Set(),last:null,over:false,hist:[],log:[]});
+ S.pos=[0,1,2,3].map(p=>S.start[p]?S.start[p].slice():[0,0]);
  $('setup').hidden=true;$('play').hidden=false;$('over').hidden=true;
  drawCells();$('pawns').innerHTML='';
- addLog(null,'게임 시작!');startTurn();
+ addLog(null,`게임 시작! (${MODES[S.mode].name})`);startTurn();
 }
 const cur=()=>S.active[S.turn];
 const isHuman=()=>S&&!S.over&&S.types[cur()]==='human'&&(!NET||(cur()===NET.seat&&!NET.waiting));
@@ -254,7 +283,7 @@ $('undo').onclick=()=>{if(!S||!S.hist.length||NET)return;epoch++;const h=JSON.pa
 function endAction(){
  draw();
  const p=cur();
- if(S.pos[p][0]===G&&S.pos[p][1]===G){S.over=true;addLog(p,'중앙 도착! 승리!');setMsg(`${PL[p].name}이(가) 이겼어요.${NET?'':' 되돌리기로 다시 둘 수도 있어요.'}`);draw();
+ if(isGoal(p,S.pos[p])){S.over=true;addLog(p,'목적지 도착! 승리!');setMsg(`${PL[p].name}이(가) 이겼어요.${NET?'':' 되돌리기로 다시 둘 수도 있어요.'}`);draw();
   if(NET&&NET.role==='host')broadcast();
   showWin(p);
   const e=epoch;sleep(350).then(()=>{if(e===epoch)$('over').hidden=false});return}
@@ -264,7 +293,6 @@ function showWin(p){
  $('winTxt').textContent=NET&&p===NET.seat?'내가 이겼어요!':`${PL[p].name} 승리!`;$('winTxt').style.color=PL[p].color;
  $('overNote').hidden=!(NET&&NET.role==='guest');$('overBtn').hidden=!!(NET&&NET.role==='guest');
 }
-// one place where this device's player acts
 function act(a){
  if(!isHuman())return;
  if(NET&&NET.role==='guest'){NET.waiting=true;pending=null;$('pv').innerHTML='';draw();setMsg('보내는 중…');try{NET.conn.send({t:'act',a})}catch(e){NET.waiting=false;setMsg('전송에 실패했어요.')}return}
@@ -276,30 +304,32 @@ function placeWall(p,key){S.walls.add(key);S.left[p]--;S.last=key;addLog(p,`벽 
 
 // ---- computer ----
 function aiTurn(p){
- const d=distMap(S.walls),moves=legalMoves(p);
- const win=moves.find(m=>m[0]===G&&m[1]===G);if(win)return moveTo(p,win);
- const my=D(d,S.pos[p]),opps=S.active.filter(q=>q!==p);
- const threat=Math.min(...opps.map(q=>D(d,S.pos[q])));
+ const d=dists(S.walls),moves=legalMoves(p);
+ const win=moves.find(m=>isGoal(p,m));if(win)return moveTo(p,win);
+ const my=D(d[p],S.pos[p]),opps=S.active.filter(q=>q!==p);
+ const threat=Math.min(...opps.map(q=>D(d[q],S.pos[q])));
  if(S.left[p]>0&&(threat<my||threat<=2||(threat===my&&Math.random()<.35))){
   let best=null,bs=.9;
   for(const t of'hv')for(let c=0;c<N-1;c++)for(let r=0;r<N-1;r++){
    const w=tryWall(t,c,r);if(!w.ok)continue;
-   const nt=Math.min(...opps.map(q=>D(w.d,S.pos[q])));
-   const sum=opps.reduce((a,q)=>a+D(w.d,S.pos[q])-D(d,S.pos[q]),0);
-   const s=(nt-threat)*2+sum*.3-(D(w.d,S.pos[p])-my)*1.6+Math.random()*.2;
+   const nt=Math.min(...opps.map(q=>D(w.d[q],S.pos[q])));
+   const sum=opps.reduce((a,q)=>a+D(w.d[q],S.pos[q])-D(d[q],S.pos[q]),0);
+   const s=(nt-threat)*2+sum*.3-(D(w.d[p],S.pos[p])-my)*1.6+Math.random()*.2;
    if(s>bs){bs=s;best=w.key}}
   if(best)return placeWall(p,best);
  }
  let bm=null,bd=Infinity;
- for(const m of moves){const v=D(d,m)+Math.random()*.5;if(v<bd){bd=v;bm=m}}
+ for(const m of moves){const v=D(d[p],m)+Math.random()*.5;if(v<bd){bd=v;bm=m}}
  if(bm)return moveTo(p,bm);
  endAction();
 }
 
-// ---- input ----
+// ---- input (pointer -> board coordinates, which may be rotated) ----
+function toWorld(x,y){const pt=svg.createSVGPoint();pt.x=x;pt.y=y;return pt.matrixTransform(WORLD.getScreenCTM().inverse())}
+const sideways=()=>Math.abs(((rot%180)+180)%180)===90;
 function groove(u){const i=Math.floor(u/U),f=u-i*U;if(f>=CS-5&&i<N-1)return i;if(f<4&&i>0)return i-1;return -1}
 function hit(e){
- const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(svg.getScreenCTM().inverse());
+ const q=toWorld(e.clientX,e.clientY);
  const ux=q.x-M,uy=q.y-M;if(ux<0||uy<0||ux>N*U-8||uy>N*U-8)return null;
  const gx=groove(ux),gy=groove(uy);
  if(gx>=0&&gy>=0){const h=tryWall('h',gx,gy);if(h.ok)return{wall:['h',gx,gy]};return{wall:['v',gx,gy]}}
@@ -317,9 +347,10 @@ function preview(w){
 }
 let drag=null;
 function nearest(x,y){
- const pt=svg.createSVGPoint();pt.x=x;pt.y=y;const q=pt.matrixTransform(svg.getScreenCTM().inverse());
+ const q=toWorld(x,y);
  if(q.x<-30||q.y<-30||q.x>614||q.y>614)return null;
- return[drag.o,clamp(Math.round((q.x-M-60)/U),0,N-2),clamp(Math.round((q.y-M-60)/U),0,N-2)];
+ const o=sideways()?(drag.o==='h'?'v':'h'):drag.o;
+ return[o,clamp(Math.round((q.x-M-60)/U),0,N-2),clamp(Math.round((q.y-M-60)/U),0,N-2)];
 }
 function updTools(){
  const on=!!S&&!S.over;$('dock').hidden=!on;if(!on)return;
@@ -366,8 +397,7 @@ svg.addEventListener('click',e=>{
   if(m)act({t:'move',m});return}
  if(!S.left[p]){setMsg('남은 벽이 없어요. 칸을 눌러 이동하세요.');return}
  const k=h.wall.join(',');
- const touch=lastType!=='mouse';
- if(touch&&pending!==k){pending=k;const r=preview(h.wall);setMsg(r.ok?'한 번 더 누르면 벽을 세워요.':r.why);return}
+ if(lastType!=='mouse'&&pending!==k){pending=k;const r=preview(h.wall);setMsg(r.ok?'한 번 더 누르면 벽을 세워요.':r.why);return}
  const r=tryWall(...h.wall);
  if(!r.ok){setMsg(r.why);return}
  pending=null;$('pv').innerHTML='';act({t:'wall',key:r.key});
@@ -377,19 +407,41 @@ svg.addEventListener('click',e=>{
 function setMsg(t){$('msg').textContent=t}
 function addLog(p,t){if(!S)return;S.log.unshift({p,t});S.log=S.log.slice(0,40);renderLog()}
 function renderLog(){$('log').innerHTML=S.log.map(l=>{const P0=PL[l.p];return`<li><i style="background:${P0?P0.color:'#777'}"></i><span>${P0?P0.name+': ':''}${esc(l.t)}</span></li>`}).join('')}
+function boardCtx(){
+ if(S)return S;
+ let a=[0,1,2,3].filter(i=>types[i]!=='off');if(a.length<2)a=[0,2];
+ if(NET&&NET.role==='host')a=SEATS[clamp(1+NET.guests.length,2,4)];
+ return applyMode({mode,active:a});
+}
+function flag(x,y,sc){const c=ctr(x),d=ctr(y);
+ return`<g transform="translate(${c},${d}) scale(${sc})"><line x1="-8" y1="14" x2="-8" y2="-14" stroke="var(--gold)" stroke-width="3" stroke-linecap="round"/><path d="M-7 -14 L12 -7 L-7 0Z" fill="var(--gold)"/></g>`}
 function drawCells(){
+ const T=boardCtx(),fill=new Array(N*N).fill('var(--cell)');
+ let extra='';
+ if(T.mode==='center'){fill[MID*N+MID]='#4a3d1c';extra=`<rect x="${M+MID*U}" y="${M+MID*U}" width="${CS}" height="${CS}" rx="7" fill="none" stroke="var(--gold)" stroke-width="2"/>`+flag(MID,MID,1)}
+ else if(T.mode==='race'){for(let x=0;x<N;x++)fill[x]='#3d3420';extra=flag(MID,0,.8)}
+ else for(const p of T.active)for(const[x,y]of T.goal[p])fill[y*N+x]='#3d3420';
+ for(const p of T.active){const st=T.start[p];if(st)fill[st[1]*N+st[0]]=PL[p].color+'55'}
  let s='';
- for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-  const st=PL.findIndex((p,i)=>p.start[0]===x&&p.start[1]===y&&(!S||S.active.includes(i)));
-  const fill=x===G&&y===G?'#4a3d1c':st>=0?PL[st].color+'40':'var(--cell)';
-  s+=`<rect x="${M+x*U}" y="${M+y*U}" width="${CS}" height="${CS}" rx="7" fill="${fill}"/>`}
- const c=ctr(G);
- s+=`<rect x="${M+G*U}" y="${M+G*U}" width="${CS}" height="${CS}" rx="7" fill="none" stroke="var(--gold)" stroke-width="2"/>
- <line x1="${c-8}" y1="${c+14}" x2="${c-8}" y2="${c-14}" stroke="var(--gold)" stroke-width="3" stroke-linecap="round"/>
- <path d="M${c-7} ${c-14} L${c+12} ${c-7} L${c-7} ${c}Z" fill="var(--gold)"/>`;
- $('cells').innerHTML=s;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)s+=`<rect x="${M+x*U}" y="${M+y*U}" width="${CS}" height="${CS}" rx="7" fill="${fill[y*N+x]}"/>`;
+ $('cells').innerHTML=s+extra;
+}
+function viewSeat(){
+ if(!S)return null;
+ if(NET)return NET.seat;
+ const hs=S.active.filter(q=>S.types[q]==='human');
+ if(hs.length===1)return hs[0];
+ if(S.types[cur()]==='human')return cur();
+ return S.vseat??S.active[0];
+}
+function updateView(){
+ let a=0;
+ if(S&&S.mode==='opposite'){const v=viewSeat();if(v!=null){S.vseat=v;a=S.views[v]}}
+ while(a-rot>180)a-=360;while(a-rot<-180)a+=360;
+ if(a!==rot){rot=a;WORLD.style.transform=`rotate(${rot}deg)`}
 }
 function draw(){
+ updateView();
  $('walls').innerHTML=S?[...S.walls].map(k=>{const t=k[0],[c,r]=k.slice(1).split(',').map(Number);return wallRect([t,c,r],'wl'+(k===S.last?' last':''))}).join(''):'';
  let h='';
  if(isHuman()){const col=PL[cur()].color;
@@ -400,15 +452,14 @@ function draw(){
  const pg=$('pawns');
  for(const p of S.active){let g=pg.querySelector(`[data-p="${p}"]`);
   if(!g){g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','pawn');g.dataset.p=p;
-   g.innerHTML=`<circle r="19" cy="3" fill="rgba(0,0,0,.45)"/><circle r="18" fill="${PL[p].color}"/><circle r="6" cx="-6" cy="-6" fill="rgba(255,255,255,.35)"/>`;pg.appendChild(g)}
+   g.innerHTML=`<circle r="19" cy="3" fill="rgba(0,0,0,.45)"/><circle r="18" fill="${PL[p].color}"/><circle r="11" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/>`;pg.appendChild(g)}
   g.style.transform=`translate(${ctr(S.pos[p][0])}px,${ctr(S.pos[p][1])}px)`}
- const p=cur(),d=distMap(S.walls);
+ const p=cur(),d=dists(S.walls);
  $('chip').style.background=PL[p].color;
  $('turnName').textContent=S.over?'게임 종료':NET&&p===NET.seat?'내 차례':`${PL[p].name} 차례${S.types[p]==='cpu'?' (컴퓨터)':''}`;
- $('plist').innerHTML=S.active.map(q=>`<li class="${q===p&&!S.over?'on':''}"><span class="chip" style="background:${PL[q].color}"></span>${PL[q].name}${NET&&q===NET.seat?' · 나':''}${S.types[q]==='cpu'?' · 컴퓨터':''}<span class="st">벽 ${S.left[q]} · 거리 ${D(d,S.pos[q])}</span></li>`).join('');
+ $('plist').innerHTML=S.active.map(q=>`<li class="${q===p&&!S.over?'on':''}"><span class="chip" style="background:${PL[q].color}"></span>${PL[q].name}${NET&&q===NET.seat?' · 나':''}${S.types[q]==='cpu'?' · 컴퓨터':''}<span class="st">벽 ${S.left[q]} · 거리 ${D(d[q],S.pos[q])}</span></li>`).join('');
  $('undo').disabled=!S.hist.length||!!NET;$('undo').hidden=!!NET;
 }
-drawSetup();drawCells();draw();
 
 // ---- online (PeerJS, host is the referee) ----
 const ALPH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -424,10 +475,10 @@ function showLobby(){$('onStart').hidden=true;$('lobby').hidden=false}
 function leaveNet(){
  if(NET){const n=NET;NET=null;try{n.peer.destroy()}catch(_){}}
  releaseWake();
- $('onStart').hidden=false;$('lobby').hidden=true;$('roomBox').hidden=true;$('hostStart').hidden=true;
+ $('onStart').hidden=false;$('lobby').hidden=true;$('roomBox').hidden=true;$('hostStart').hidden=true;$('modeBox').hidden=false;
  try{history.replaceState(null,'',location.pathname)}catch(_){}
 }
-$('leave').onclick=()=>{leaveNet();lobbyMsg('')};
+$('leave').onclick=()=>{leaveNet();lobbyMsg('');drawCells()};
 let wake=null;
 async function holdWake(){try{wake=await navigator.wakeLock?.request('screen')}catch(_){}}
 function releaseWake(){try{wake&&wake.release()}catch(_){}wake=null}
@@ -455,8 +506,8 @@ async function hostRoom(){
 function lobbyUpdate(){
  if(!NET||NET.role!=='host')return;
  const n=1+NET.guests.length;
- if(!NET.started){lobbyMsg(n<2?'친구가 들어오길 기다리는 중… 코드나 링크를 보내세요.':`${n}명 모였어요. 준비되면 시작하세요. (최대 4명)`);$('hostStart').disabled=n<2}
- for(const c of NET.guests)if(c.open)c.send({t:'lobby',n});
+ if(!NET.started){lobbyMsg(n<2?`친구가 들어오길 기다리는 중… 코드나 링크를 보내세요. (모드: ${MODES[mode].name})`:`${n}명 모였어요. 위에서 모드를 고르고 시작하세요. (최대 4명)`);$('hostStart').disabled=n<2;drawCells()}
+ for(const c of NET.guests)if(c.open)c.send({t:'lobby',n,mode});
 }
 $('shareBtn').onclick=async()=>{if(!NET?.link)return;
  const data={title:'센터 바리케이드',text:`같이 하자! 방 코드: ${NET.code}`,url:NET.link};
@@ -475,7 +526,7 @@ function hostData(c,d){
  if(a.t==='move'&&Array.isArray(a.m)){const m=legalMoves(seat).find(x=>x[0]===a.m[0]&&x[1]===a.m[1]);if(m)return moveTo(seat,m)}
  if(a.t==='wall'&&typeof a.key==='string'&&S.left[seat]>0){const mt=/^([hv])(\d),(\d)$/.exec(a.key);
   if(mt){const r=tryWall(mt[1],+mt[2],+mt[3]);if(r.ok)return placeWall(seat,r.key)}}
- broadcast(); // rejected: resend truth so the guest unlocks
+ broadcast();
 }
 function hostClose(c){
  if(!NET||NET.role!=='host'||!NET.guests.includes(c))return;
@@ -495,17 +546,17 @@ $('hostStart').onclick=()=>{if(!NET||NET.role!=='host')return;
 function hostNewGame(){
  const tps=['off','off','off','off'];
  tps[NET.seat]='human';NET.guests.forEach(c=>{if(c.seat!=null)tps[c.seat]='human'});
- const act=S&&S.active?S.active:[NET.seat,...NET.guests.map(c=>c.seat)].sort();
- act.forEach(q=>{if(tps[q]==='off')tps[q]='cpu'});
- newGame(act,tps);
+ const ac=S&&S.active?S.active:[NET.seat,...NET.guests.map(c=>c.seat)].sort();
+ ac.forEach(q=>{if(tps[q]==='off')tps[q]='cpu'});
+ newGame(ac,tps,S?S.mode:mode);
 }
-function ser(){return{gid:S.gid,active:S.active,types:S.types,pos:S.pos,left:S.left,walls:[...S.walls],last:S.last,turn:S.turn,over:S.over,log:S.log.slice(0,20)}}
+function ser(){return{gid:S.gid,mode:S.mode,active:S.active,types:S.types,pos:S.pos,left:S.left,walls:[...S.walls],last:S.last,turn:S.turn,over:S.over,log:S.log.slice(0,20)}}
 function broadcast(){if(!NET||NET.role!=='host'||!S)return;const st=ser();for(const c of NET.guests)if(c.open)try{c.send({t:'state',s:st})}catch(_){}}
 
 async function joinRoom(code){
  code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
  if(code.length!==5){lobbyMsg('');$('codeIn').focus();$('codeIn').placeholder='코드 5자리';return}
- showLobby();lobbyMsg('방에 연결하는 중…');
+ showLobby();$('modeBox').hidden=true;lobbyMsg('방에 연결하는 중…');
  try{await loadPeer()}catch(e){lobbyMsg('연결 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');return}
  const peer=new Peer();NET={role:'guest',peer,code,seat:null,waiting:false};
  const tmo=setTimeout(()=>{if(NET?.peer===peer&&!NET.conn?.open)lobbyMsg('연결이 오래 걸려요. 코드를 확인하거나, 와이파이/데이터를 바꿔서 다시 시도해 보세요.')},12000);
@@ -522,20 +573,20 @@ async function joinRoom(code){
 function guestData(d){
  if(!NET||NET.role!=='guest'||!d||typeof d!=='object')return;
  if(d.t==='err'){lobbyMsg(String(d.m||'연결이 거절됐어요.'));return}
- if(d.t==='lobby'){lobbyMsg(`방에 ${+d.n||0}명 있어요. 방장이 시작하길 기다리는 중…`);return}
+ if(d.t==='lobby'){lobbyMsg(`방에 ${+d.n||0}명 있어요. 모드: ${MODES[d.mode]?MODES[d.mode].name:'-'}. 방장이 시작하길 기다리는 중…`);return}
  if(d.t==='seat'&&[0,1,2,3].includes(d.seat)){NET.seat=d.seat;return}
  if(d.t==='state')applyState(d.s);
 }
 function applyState(st){
  try{
-  const ok=st&&Array.isArray(st.active)&&st.active.every(q=>[0,1,2,3].includes(q))&&Array.isArray(st.pos)&&st.pos.length===4;
+  const ok=st&&MODES[st.mode]&&Array.isArray(st.active)&&st.active.length>=2&&st.active.every(q=>[0,1,2,3].includes(q))&&Array.isArray(st.pos)&&st.pos.length===4;
   if(!ok)return;
   const fresh=!S||S.gid!==st.gid;
   if(fresh){epoch++;holdWake()}
-  S={active:st.active,types:st.types.map(String),gid:st.gid,
+  S=applyMode({mode:st.mode,active:st.active,types:st.types.map(String),gid:st.gid,vseat:S?.vseat,
    pos:st.pos.map(p=>[clamp(+p[0]|0,0,N-1),clamp(+p[1]|0,0,N-1)]),left:st.left.map(v=>+v|0),
    walls:new Set(st.walls.filter(k=>/^[hv]\d,\d$/.test(k))),last:st.last,turn:clamp(+st.turn|0,0,st.active.length-1),
-   over:!!st.over,hist:[],log:(st.log||[]).slice(0,20).map(l=>({p:[0,1,2,3].includes(l.p)?l.p:null,t:String(l.t)}))};
+   over:!!st.over,hist:[],log:(st.log||[]).slice(0,20).map(l=>({p:[0,1,2,3].includes(l.p)?l.p:null,t:String(l.t)}))});
   NET.waiting=false;
   if(fresh){$('setup').hidden=true;$('play').hidden=false;$('over').hidden=true;$('pawns').innerHTML='';drawCells()}
   renderLog();
@@ -547,6 +598,8 @@ window.addEventListener('pagehide',()=>{if(NET){try{NET.peer.destroy()}catch(_){
 $('mkRoom').onclick=hostRoom;
 $('joinBtn').onclick=()=>joinRoom($('codeIn').value);
 $('codeIn').addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom($('codeIn').value)});
+
+drawSetup();drawModes();drawCells();draw();
 {const q=new URLSearchParams(location.search).get('room');if(q){tab('online');$('codeIn').value=q.toUpperCase().slice(0,5);joinRoom(q)}}
 }
 </script>
