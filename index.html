@@ -85,10 +85,29 @@ input.code{flex:1;min-height:44px;border-radius:10px;border:1px solid #444;backg
 .stack{display:grid;gap:8px}
 details{font-size:14px;color:var(--mute)}details summary{cursor:pointer;font-weight:600;color:var(--ink)}
 details ul{padding-left:18px;margin:6px 0}
-@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}#board{max-height:none}}
+#mbar{display:none}
+#play:not([hidden]){display:grid;gap:14px}
+body.playing details{display:none}
+.btn.warn{border-color:#7f2a2a;color:#f3a3a3}.btn.warn.arm{background:#ef4444;border-color:#ef4444;color:#fff}
+@media(max-width:860px){
+ main{display:flex;flex-direction:column;align-items:stretch;gap:14px;padding-top:6px}
+ #board{max-height:none}
+ header{padding-top:12px}header h1{font-size:28px}header p{display:none}
+ body:not(.playing) aside{order:-1}
+ body.playing header{display:none}
+ body.playing main{padding-top:10px}
+ body.playing #board{width:auto;max-width:100%;max-height:calc(100svh - 200px)}
+ body.playing #mbar{display:flex;align-items:center;gap:10px;padding:2px 6px 10px;min-height:52px}
+ #mbar b{font-family:Jua,sans-serif;font-weight:400;font-size:19px;display:block;line-height:1.2}
+ #mbar span.t{font-size:13px;color:var(--mute);line-height:1.3;display:block}
+ body.playing aside .turn,body.playing #msg{display:none}
+ .frame{padding:8px}
+ .dock{margin:8px 2px 2px;gap:10px}.piece{min-height:50px;padding:6px 18px}
+ #wcount{display:none}
+}
 </style>
 <main>
-  <div class="frame"><svg id="board" viewBox="0 0 584 584" role="img" aria-label="게임 보드">
+  <div class="frame"><div id="mbar"><span class="chip" id="mchip"></span><div><b id="mturn"></b><span class="t" id="mmsg"></span></div></div><svg id="board" viewBox="0 0 584 584" role="img" aria-label="게임 보드">
     <g id="world"><g id="cells"></g><g id="hints"></g><g id="walls"></g><g id="pv"></g><g id="pawns"></g></g>
   </svg>
   <div class="dock" id="dock" hidden>
@@ -127,11 +146,11 @@ details ul{padding-left:18px;margin:6px 0}
         <p class="small">각자 폰에서 이 페이지를 열고 같은 방에 들어오면 돼요. 2~4명. 게임 중에는 화면을 끄거나 다른 앱으로 나가지 마세요. 연결이 끊길 수 있어요.</p>
       </div>
     </div>
-    <div id="play" hidden style="display:grid;gap:14px">
+    <div id="play" hidden>
       <div class="turn jua"><span class="chip" id="chip"></span><span id="turnName"></span></div>
       <div id="msg"></div>
       <ul class="pl" id="plist"></ul>
-      <div class="row"><button class="btn ghost" id="undo">되돌리기</button><button class="btn ghost" id="again">설정으로</button></div>
+      <div class="row"><button class="btn ghost" id="undo">되돌리기</button><button class="btn ghost warn" id="resign">기권</button><button class="btn ghost" id="again">설정으로</button></div>
       <ul id="log"></ul>
     </div>
     <details>
@@ -162,11 +181,11 @@ details ul{padding-left:18px;margin:6px 0}
 #over h2{font-size:40px;margin:0 0 6px;line-height:1.05}
 </style>
 <div id="ghost" hidden></div>
-<div id="over" hidden><div><h2 id="winTxt"></h2><p>목적지에 가장 먼저 도착했어요.</p><p id="overNote" class="small" hidden>방장이 새 판을 시작할 수 있어요.</p><div class="row"><button class="btn" id="overBtn">한 판 더</button><button class="btn ghost" id="overClose">보드 보기</button></div></div></div>
+<div id="over" hidden><div><h2 id="winTxt"></h2><p id="overP">목적지에 가장 먼저 도착했어요.</p><p id="overNote" class="small" hidden>방장이 새 판을 시작할 수 있어요.</p><div class="row"><button class="btn" id="overBtn">한 판 더</button><button class="btn ghost" id="overClose">보드 보기</button></div></div></div>
 
 <script>
 {
-const VER='2026-12-11c';
+const VER='2026-12-11d';
 const N=9,U=64,CS=56,M=8,MID=4;
 const PL=[{name:'파랑',color:'#3b82f6'},{name:'초록',color:'#22c55e'},{name:'빨강',color:'#ef4444'},{name:'노랑',color:'#eab308'}];
 const WALLS={2:10,3:7,4:5};
@@ -233,7 +252,7 @@ function legalMoves(p){
    if(!blocked(W,nx,ny,kx,ky)&&!occ(kx,ky)&&!out.some(m=>m[0]===kx&&m[1]===ky))out.push([kx,ky])}}
  return out;
 }
-function applyMode(T){const b=MODES[T.mode].build(T.active);T.start=b.start;T.goal=b.goal;T.gkey=b.goal.map(g=>JSON.stringify(g));T.views=b.view;return T}
+function applyMode(T){if(!T.players)T.players=T.active.slice();const b=MODES[T.mode].build(T.players);T.start=b.start;T.goal=b.goal;T.gkey=b.goal.map(g=>JSON.stringify(g));T.views=b.view;return T}
 
 // ---- setup ----
 function drawSetup(){
@@ -251,8 +270,8 @@ $('rows').addEventListener('change',e=>{types[+e.target.dataset.i]=e.target.valu
 $('start').onclick=()=>{const a=[0,1,2,3].filter(i=>types[i]!=='off');
  if(a.length<2){$('setupErr').textContent='최소 2명이 참가해야 해요.';return}
  $('setupErr').textContent='';newGame(a)};
-$('again').onclick=()=>{leaveNet();epoch++;S=null;$('play').hidden=true;$('setup').hidden=false;drawCells();draw()};
-$('overBtn').onclick=()=>{$('over').hidden=true;if(NET){if(NET.role==='host')hostNewGame();return}newGame(S.active,S.types,S.mode)};
+$('again').onclick=()=>{leaveNet();epoch++;S=null;$('play').hidden=true;$('setup').hidden=false;drawCells();draw();window.scrollTo(0,0)};
+$('overBtn').onclick=()=>{$('over').hidden=true;if(NET){if(NET.role==='host')hostNewGame();return}newGame(S.players,S.types,S.mode)};
 $('overClose').onclick=()=>{$('over').hidden=true};
 
 function newGame(active,tps,m){
@@ -262,7 +281,7 @@ function newGame(active,tps,m){
  S.pos=[0,1,2,3].map(p=>S.start[p]?S.start[p].slice():[0,0]);
  $('setup').hidden=true;$('play').hidden=false;$('over').hidden=true;
  drawCells();$('pawns').innerHTML='';
- addLog(null,`게임 시작! (${MODES[S.mode].name})`);startTurn();
+ renderLog();startTurn();window.scrollTo(0,0);
 }
 const cur=()=>S.active[S.turn];
 const isHuman=()=>S&&!S.over&&S.types[cur()]==='human'&&(!NET||(cur()===NET.seat&&!NET.waiting));
@@ -271,6 +290,7 @@ const isHuman=()=>S&&!S.over&&S.types[cur()]==='human'&&(!NET||(cur()===NET.seat
 function startTurn(){
  pending=null;$('pv').innerHTML='';
  const p=cur();
+ if(NET&&!S.active.includes(NET.seat)){setMsg('기권했어요. 관전 중이에요.');draw();if(NET.role==='host')broadcast();if(S.types[p]==='cpu'&&NET.role==='host'){const e=epoch;sleep(600).then(()=>{if(e===epoch&&S&&!S.over)aiTurn(cur())})}return}
  setMsg(isHuman()?(S.left[p]?(NET?'내 차례예요! ':'')+'표시된 칸을 눌러 이동하거나, 벽 조각을 보드로 끌어다 놓으세요.':'벽을 다 썼어요. 칸을 눌러 이동하세요.'):S.types[p]==='cpu'?'컴퓨터가 생각 중…':`${PL[p].name} 차례예요. 기다리는 중…`);
  draw();
  if(NET&&NET.role==='host')broadcast();
@@ -290,6 +310,7 @@ function endAction(){
  const e=epoch;sleep(240).then(()=>{if(e!==epoch)return;S.turn=(S.turn+1)%S.active.length;startTurn()});
 }
 function showWin(p){
+ $('overP').textContent=S.byResign?'다른 플레이어가 모두 기권했어요.':'목적지에 가장 먼저 도착했어요.';
  $('winTxt').textContent=NET&&p===NET.seat?'내가 이겼어요!':`${PL[p].name} 승리!`;$('winTxt').style.color=PL[p].color;
  $('overNote').hidden=!(NET&&NET.role==='guest');$('overBtn').hidden=!!(NET&&NET.role==='guest');
 }
@@ -299,6 +320,36 @@ function act(a){
  if(!NET)snapshot();
  if(a.t==='move')moveTo(cur(),a.m);else placeWall(cur(),a.key);
 }
+// who presses the resign button on this device
+function resignSeat(){
+ if(!S||S.over)return null;
+ if(NET)return S.active.includes(NET.seat)?NET.seat:null;
+ const hs=S.active.filter(q=>S.types[q]==='human');
+ if(hs.length===1)return hs[0];
+ return S.types[cur()]==='human'?cur():null;
+}
+function resign(p){
+ if(!S||S.over||!S.active.includes(p))return;
+ const idx=S.active.indexOf(p),wasCur=cur()===p;
+ S.hist=[];addLog(p,'기권했어요.');
+ S.active=S.active.filter(q=>q!==p);
+ if(S.turn>idx)S.turn--;
+ if(S.turn>=S.active.length)S.turn=0;
+ if(S.active.length===1){S.over=true;S.byResign=true;S.turn=0;epoch++;const w=S.active[0];
+  addLog(w,'승리!');setMsg(`${PL[w].name}이(가) 이겼어요.`);draw();
+  if(NET&&NET.role==='host')broadcast();
+  showWin(w);$('over').hidden=false;return}
+ if(wasCur){epoch++;startTurn()}else{draw();if(NET&&NET.role==='host')broadcast()}
+}
+let armT=null;
+$('resign').onclick=()=>{
+ const p=resignSeat();if(p==null)return;
+ const b=$('resign');
+ if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='정말 기권?';clearTimeout(armT);armT=setTimeout(()=>{b.classList.remove('arm');b.textContent='기권'},3000);return}
+ clearTimeout(armT);b.classList.remove('arm');b.textContent='기권';
+ if(NET&&NET.role==='guest'){try{NET.conn.send({t:'act',a:{t:'resign'}})}catch(_){}return}
+ resign(p);
+};
 function moveTo(p,m){S.pos[p]=m;addLog(p,`이동 → (${m[0]+1},${m[1]+1})`);endAction()}
 function placeWall(p,key){S.walls.add(key);S.left[p]--;S.last=key;addLog(p,`벽 설치 (남은 벽 ${S.left[p]})`);endAction()}
 
@@ -404,7 +455,7 @@ svg.addEventListener('click',e=>{
 });
 
 // ---- drawing ----
-function setMsg(t){$('msg').textContent=t}
+function setMsg(t){$('msg').textContent=t;$('mmsg').textContent=t}
 function addLog(p,t){if(!S)return;S.log.unshift({p,t});S.log=S.log.slice(0,40);renderLog()}
 function renderLog(){$('log').innerHTML=S.log.map(l=>{const P0=PL[l.p];return`<li><i style="background:${P0?P0.color:'#777'}"></i><span>${P0?P0.name+': ':''}${esc(l.t)}</span></li>`}).join('')}
 function boardCtx(){
@@ -442,6 +493,7 @@ function updateView(){
 }
 function draw(){
  updateView();
+ document.body.classList.toggle('playing',!!S);
  $('walls').innerHTML=S?[...S.walls].map(k=>{const t=k[0],[c,r]=k.slice(1).split(',').map(Number);return wallRect([t,c,r],'wl'+(k===S.last?' last':''))}).join(''):'';
  let h='';
  if(isHuman()){const col=PL[cur()].color;
@@ -450,15 +502,17 @@ function draw(){
  updTools();
  if(!S){$('pawns').innerHTML='';return}
  const pg=$('pawns');
+ pg.querySelectorAll('.pawn').forEach(g=>{if(!S.active.includes(+g.dataset.p))g.remove()});
  for(const p of S.active){let g=pg.querySelector(`[data-p="${p}"]`);
   if(!g){g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','pawn');g.dataset.p=p;
    g.innerHTML=`<circle r="19" cy="3" fill="rgba(0,0,0,.45)"/><circle r="18" fill="${PL[p].color}"/><circle r="11" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/>`;pg.appendChild(g)}
   g.style.transform=`translate(${ctr(S.pos[p][0])}px,${ctr(S.pos[p][1])}px)`}
  const p=cur(),d=dists(S.walls);
- $('chip').style.background=PL[p].color;
+ $('chip').style.background=PL[p].color;$('mchip').style.background=PL[p].color;
  $('turnName').textContent=S.over?'게임 종료':NET&&p===NET.seat?'내 차례':`${PL[p].name} 차례${S.types[p]==='cpu'?' (컴퓨터)':''}`;
+ $('mturn').textContent=$('turnName').textContent+(isHuman()?` · 벽 ${S.left[p]}개`:'');
  $('plist').innerHTML=S.active.map(q=>`<li class="${q===p&&!S.over?'on':''}"><span class="chip" style="background:${PL[q].color}"></span>${PL[q].name}${NET&&q===NET.seat?' · 나':''}${S.types[q]==='cpu'?' · 컴퓨터':''}<span class="st">벽 ${S.left[q]} · 거리 ${D(d[q],S.pos[q])}</span></li>`).join('');
- $('undo').disabled=!S.hist.length||!!NET;$('undo').hidden=!!NET;
+ $('undo').disabled=!S.hist.length||!!NET;$('undo').hidden=!!NET;$('resign').disabled=resignSeat()==null;
 }
 
 // ---- online (PeerJS, host is the referee) ----
@@ -522,6 +576,7 @@ function hostData(c,d){
   if(!NET.guests.includes(c))NET.guests.push(c);lobbyUpdate();return}
  if(d.t!=='act'||!S||S.over||!NET.started)return;
  const seat=c.seat,a=d.a;
+ if(a&&a.t==='resign'){if(seat!=null)resign(seat);return}
  if(seat==null||cur()!==seat||S.types[seat]!=='human'||!a)return;
  if(a.t==='move'&&Array.isArray(a.m)){const m=legalMoves(seat).find(x=>x[0]===a.m[0]&&x[1]===a.m[1]);if(m)return moveTo(seat,m)}
  if(a.t==='wall'&&typeof a.key==='string'&&S.left[seat]>0){const mt=/^([hv])(\d),(\d)$/.exec(a.key);
@@ -546,11 +601,11 @@ $('hostStart').onclick=()=>{if(!NET||NET.role!=='host')return;
 function hostNewGame(){
  const tps=['off','off','off','off'];
  tps[NET.seat]='human';NET.guests.forEach(c=>{if(c.seat!=null)tps[c.seat]='human'});
- const ac=S&&S.active?S.active:[NET.seat,...NET.guests.map(c=>c.seat)].sort();
+ const ac=S&&S.players?S.players:[NET.seat,...NET.guests.map(c=>c.seat)].sort();
  ac.forEach(q=>{if(tps[q]==='off')tps[q]='cpu'});
  newGame(ac,tps,S?S.mode:mode);
 }
-function ser(){return{gid:S.gid,mode:S.mode,active:S.active,types:S.types,pos:S.pos,left:S.left,walls:[...S.walls],last:S.last,turn:S.turn,over:S.over,log:S.log.slice(0,20)}}
+function ser(){return{players:S.players,byResign:!!S.byResign,gid:S.gid,mode:S.mode,active:S.active,types:S.types,pos:S.pos,left:S.left,walls:[...S.walls],last:S.last,turn:S.turn,over:S.over,log:S.log.slice(0,20)}}
 function broadcast(){if(!NET||NET.role!=='host'||!S)return;const st=ser();for(const c of NET.guests)if(c.open)try{c.send({t:'state',s:st})}catch(_){}}
 
 async function joinRoom(code){
@@ -579,16 +634,17 @@ function guestData(d){
 }
 function applyState(st){
  try{
-  const ok=st&&MODES[st.mode]&&Array.isArray(st.active)&&st.active.length>=2&&st.active.every(q=>[0,1,2,3].includes(q))&&Array.isArray(st.pos)&&st.pos.length===4;
+  const ok=st&&MODES[st.mode]&&Array.isArray(st.active)&&st.active.length>=1&&st.active.every(q=>[0,1,2,3].includes(q))&&Array.isArray(st.pos)&&st.pos.length===4;
   if(!ok)return;
   const fresh=!S||S.gid!==st.gid;
   if(fresh){epoch++;holdWake()}
-  S=applyMode({mode:st.mode,active:st.active,types:st.types.map(String),gid:st.gid,vseat:S?.vseat,
+  const pl=Array.isArray(st.players)&&st.players.length>=2&&st.players.every(q=>[0,1,2,3].includes(q))?st.players:null;
+  S=applyMode({mode:st.mode,players:pl,active:st.active,types:st.types.map(String),gid:st.gid,vseat:S?.vseat,
    pos:st.pos.map(p=>[clamp(+p[0]|0,0,N-1),clamp(+p[1]|0,0,N-1)]),left:st.left.map(v=>+v|0),
    walls:new Set(st.walls.filter(k=>/^[hv]\d,\d$/.test(k))),last:st.last,turn:clamp(+st.turn|0,0,st.active.length-1),
-   over:!!st.over,hist:[],log:(st.log||[]).slice(0,20).map(l=>({p:[0,1,2,3].includes(l.p)?l.p:null,t:String(l.t)}))});
+   over:!!st.over,byResign:!!st.byResign,hist:[],log:(st.log||[]).slice(0,20).map(l=>({p:[0,1,2,3].includes(l.p)?l.p:null,t:String(l.t)}))});
   NET.waiting=false;
-  if(fresh){$('setup').hidden=true;$('play').hidden=false;$('over').hidden=true;$('pawns').innerHTML='';drawCells()}
+  if(fresh){$('setup').hidden=true;$('play').hidden=false;$('over').hidden=true;$('pawns').innerHTML='';drawCells();setTimeout(()=>window.scrollTo(0,0),0)}
   renderLog();
   if(S.over){const p=cur();setMsg(p===NET.seat?'내가 이겼어요!':`${PL[p].name}이(가) 이겼어요.`);draw();showWin(p);if($('over').hidden)$('over').hidden=false}
   else startTurn();
