@@ -186,7 +186,7 @@ body.playing details{display:none}
 
 <script>
 {
-const VER='2026-12-11e';
+const VER='2026-12-11f';
 // one id per browser (shared by all its tabs): one seat per phone
 const DEV=(()=>{try{let d=localStorage.getItem('cb2-dev');if(!d){d=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36));localStorage.setItem('cb2-dev',d)}return d}catch(_){return Math.random().toString(36).slice(2)}})();
 const N=9,U=64,CS=56,M=8,MID=4;
@@ -522,9 +522,65 @@ function draw(){
 const ALPH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const mkCode=()=>Array.from({length:5},()=>ALPH[Math.floor(Math.random()*ALPH.length)]).join('');
 const pid=c=>'cbar-v1-'+c;
-function loadPeer(){return new Promise((res,rej)=>{if(window.Peer)return res();
- const sc=document.createElement('script');sc.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
- sc.onload=()=>res();sc.onerror=()=>rej(new Error('load'));document.head.appendChild(sc)})}
+// Relay transport: messages go through public MQTT brokers over secure WebSockets (port 443-style web traffic),
+// so it works on school/company networks and mobile data where direct peer-to-peer is blocked.
+// Same API shape as PeerJS (on/connect/send/close/destroy) so the game code stays unchanged.
+const BROKERS=window.CB_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const TP='cbar/v1/in/';
+const rnd=()=>Math.random().toString(36).slice(2,12);
+function loadPeer(){return new Promise((res,rej)=>{if(window.mqtt)return res();
+ const sc=document.createElement('script');sc.src='https://unpkg.com/mqtt@5.16.1/dist/mqtt.min.js';
+ sc.onload=()=>window.mqtt?res():rej(new Error('load'));sc.onerror=()=>rej(new Error('load'));document.head.appendChild(sc)})}
+class Em{constructor(){this.h={}}on(e,f){(this.h[e]=this.h[e]||[]).push(f)}emit(e,...a){for(const f of this.h[e]||[])try{f(...a)}catch(err){console.error(err)}}}
+class RConn extends Em{
+ constructor(p,remote,cid,cli){super();this._p=p;this.peer=remote;this.cid=cid;this.cli=cli;this.open=false;this.last=Date.now();this.hb=null;this.wait=null}
+ _start(){this.open=true;this.last=Date.now();
+  this.hb=setInterval(()=>{if(Date.now()-this.last>16000){this._end();return}this._tx('ping')},4000);this.emit('open')}
+ _tx(k,d){if(this.cli)this._p._pub(this.cli,this.peer,{k,from:this._p.id,cid:this.cid,d})}
+ send(d){if(this.open)this._tx('data',d)}
+ close(){if(this.open)this._tx('close');this._end()}
+ _end(){clearInterval(this.hb);clearTimeout(this.wait);this.hb=null;const was=this.open;this.open=false;delete this._p.conns[this.cid];if(was)this.emit('close')}
+}
+class RelayPeer extends Em{
+ constructor(id){
+  super();this.id=id||('g'+rnd());this.conns={};this.clis=[];this.dead=false;this.opened=false;
+  for(const url of BROKERS){
+   let cli;try{cli=window.mqtt.connect(url,{clientId:'cb_'+rnd(),clean:true,connectTimeout:8000,reconnectPeriod:3000,keepalive:30})}catch(e){continue}
+   cli.on('connect',()=>{cli.subscribe(TP+this.id,{qos:1},err=>{if(err||this.dead)return;cli.ready=true;
+    if(!this.opened){this.opened=true;this.emit('open',this.id)}this._flush(cli)})});
+   cli.on('close',()=>{cli.ready=false});
+   cli.on('message',(t,buf)=>this._rx(cli,buf));
+   cli.on('error',()=>{});
+   this.clis.push(cli);
+  }
+  setTimeout(()=>{if(!this.opened&&!this.dead)this.emit('error',{type:'network'})},12000);
+ }
+ _pub(cli,to,m){try{cli.publish(TP+to,JSON.stringify(m),{qos:1})}catch(_){}}
+ _rx(cli,buf){
+  let m;try{m=JSON.parse(typeof buf==='string'?buf:new TextDecoder().decode(buf))}catch(_){return}
+  if(this.dead||!m||typeof m!=='object'||typeof m.cid!=='string'||typeof m.from!=='string')return;
+  const c=this.conns[m.cid];
+  if(m.k==='connect'){if(c)return;
+   const n=new RConn(this,m.from.slice(0,40),m.cid.slice(0,20),cli);this.conns[n.cid]=n;
+   this._pub(cli,n.peer,{k:'accept',from:this.id,cid:n.cid});this.emit('connection',n);n._start();return}
+  if(!c)return;
+  if(m.k==='accept'){if(!c.open&&m.from===c.peer){c.cli=cli;clearTimeout(c.wait);c._start()}return}
+  if(c.cli!==cli||m.from!==c.peer)return;
+  c.last=Date.now();
+  if(m.k==='data')c.emit('data',m.d);else if(m.k==='close')c._end();
+ }
+ connect(to){
+  const cid=rnd(),c=new RConn(this,to,cid,null);c.pend=true;this.conns[cid]=c;
+  for(const cli of this.clis)if(cli.ready)this._pub(cli,to,{k:'connect',from:this.id,cid});
+  c.wait=setTimeout(()=>{if(!c.open){delete this.conns[cid];this.emit('error',{type:'peer-unavailable'})}},10000);
+  return c;
+ }
+ _flush(cli){for(const c of Object.values(this.conns))if(c.pend&&!c.open)this._pub(cli,c.peer,{k:'connect',from:this.id,cid:c.cid})}
+ destroy(){if(this.dead)return;for(const c of Object.values(this.conns))try{c.close()}catch(_){}this.dead=true;
+  setTimeout(()=>this.clis.forEach(x=>{try{x.end(true)}catch(_){}}),300)}
+ reconnect(){}
+}
+const Net=()=>window.CB_TestPeer||RelayPeer;
 function tab(t){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('tLocal').hidden=t!=='local';$('tOnline').hidden=t!=='online'}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{if(!NET)tab(b.dataset.tab)});
 function lobbyMsg(t){$('lobbyMsg').textContent=t}
@@ -545,7 +601,7 @@ async function hostRoom(){
  if(NET)return;
  showLobby();lobbyMsg('방을 만드는 중…');
  try{await loadPeer()}catch(e){lobbyMsg('연결 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');return}
- const code=mkCode(),peer=new Peer(pid(code));
+ const code=mkCode(),peer=new (Net())(pid(code));
  NET={role:'host',peer,code,guests:[],seat:0,started:false};
  peer.on('open',()=>{if(NET?.peer!==peer)return;
   const link=location.origin+location.pathname+'?room='+code;NET.link=link;
@@ -553,7 +609,7 @@ async function hostRoom(){
   $('hostStart').hidden=false;lobbyUpdate()});
  peer.on('error',e=>{if(NET?.peer!==peer)return;
   if(e.type==='unavailable-id'){NET=null;peer.destroy();hostRoom();return}
-  lobbyMsg('연결 오류('+e.type+'). 잠시 후 다시 시도해 주세요.')});
+  lobbyMsg(e.type==='network'?'중계 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'연결 오류('+e.type+'). 잠시 후 다시 시도해 주세요.')});
  peer.on('disconnected',()=>{if(NET?.peer===peer){try{peer.reconnect()}catch(_){}}});
  peer.on('connection',c=>{
   c.on('data',d=>hostData(c,d));
@@ -637,7 +693,7 @@ async function joinRoom(code){
  if(code.length!==5){lobbyMsg('');$('codeIn').focus();$('codeIn').placeholder='코드 5자리';return}
  $('joinHint').textContent='';showLobby();$('modeBox').hidden=true;lobbyMsg('방에 연결하는 중…');
  try{await loadPeer()}catch(e){lobbyMsg('연결 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');return}
- const peer=new Peer();NET={role:'guest',peer,code,seat:null,waiting:false};
+ const peer=new (Net())();NET={role:'guest',peer,code,seat:null,waiting:false};
  const tmo=setTimeout(()=>{if(NET?.peer===peer&&!NET.conn?.open)lobbyMsg('연결이 오래 걸려요. 코드를 확인하거나, 와이파이/데이터를 바꿔서 다시 시도해 보세요.')},12000);
  peer.on('open',()=>{if(NET?.peer!==peer)return;
   const c=peer.connect(pid(code),{reliable:true});NET.conn=c;
@@ -649,7 +705,7 @@ async function joinRoom(code){
    else lobbyMsg('방장과 연결이 끊겼어요.')});
  });
  peer.on('error',e=>{if(NET?.peer!==peer)return;clearTimeout(tmo);
-  backToJoin(e.type==='peer-unavailable'?'방을 찾을 수 없어요. 코드를 확인하거나 방장이 화면을 열어 두었는지 확인해 주세요.':'연결 오류('+e.type+'). 다시 시도해 주세요.')});
+  backToJoin(e.type==='peer-unavailable'?'방을 찾을 수 없어요. 코드를 확인하고, 방장 폰에서 대기실 화면이 켜져 있는지 확인해 주세요.':e.type==='network'?'중계 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'연결 오류('+e.type+'). 다시 시도해 주세요.')});
 }
 function guestData(d){
  if(!NET||NET.role!=='guest'||!d||typeof d!=='object')return;
