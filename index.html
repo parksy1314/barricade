@@ -41,6 +41,7 @@ main{max-width:1240px;margin:auto;padding:12px max(4vw,16px) 40px;display:grid;g
 .pv.bad{fill:#ef4444;opacity:.55;filter:none}
 .pawn{transition:transform .22s ease;pointer-events:none}
 #world{transform-box:view-box;transform-origin:292px 292px;transition:transform .55s ease}
+.flagg{transform-origin:0 0;transition:transform .55s ease}
 .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .mode{min-height:44px;border-radius:10px;border:2px solid #3a3a3a;background:#1a1a1a;color:var(--ink);font-family:Jua,sans-serif;font-size:16px;cursor:pointer;padding:4px}
 .mode.on{border-color:var(--gold);background:#3a3220}
@@ -144,6 +145,7 @@ body.playing details{display:none}
             <button class="btn ghost" id="leave">나가기</button>
           </div>
         </div>
+        <p class="small">버전 <b id="verTxt"></b> · 방장과 친구의 버전이 같아야 해요.</p>
         <p class="small">각자 폰에서 이 페이지를 열고 같은 방에 들어오면 돼요. 2~4명. 게임 중에는 화면을 끄거나 다른 앱으로 나가지 마세요. 연결이 끊길 수 있어요.</p>
       </div>
     </div>
@@ -162,7 +164,7 @@ body.playing details{display:none}
         <li>어떤 플레이어든 중앙으로 가는 길이 <b>완전히 막히는</b> 벽은 세울 수 없어요.</li>
         <li>바로 앞에 다른 말이 있으면 뛰어넘을 수 있어요. 뒤가 막혀 있으면 대각선 옆으로 갑니다.</li>
         <li>벽 개수: 2인 10개, 3인 7개, 4인 5개.</li>
-        <li><b>중앙 깃발</b>: 위·아래 줄 가운데에서 출발해 한가운데 깃발 칸에 먼저 들어가면 승리.</li>
+        <li><b>중앙 깃발</b>: 위·아래 줄 가운데에서 출발해 한가운데 깃발 칸에 먼저 들어가면 승리. 내 말이 항상 아래에서 출발하도록 보드가 뒤집혀 보여요.</li>
         <li><b>맞은편으로</b>: 아래 줄이나 위 줄에서 출발해 맞은편 끝 줄 아무 칸에 먼저 닿으면 승리. 순서대로 아래, 위, 아래, 위에 자리 잡아요. 내 말이 항상 아래에서 출발하도록 보드가 뒤집혀 보여요.</li>
         <li><b>위로 경주</b>: 모두 맨 아래 줄에서 출발해 맨 위 줄 아무 칸에 먼저 닿으면 승리.</li>
         <li>어떤 모드든 상대의 목적지 가는 길을 완전히 막을 수는 없어요.</li>
@@ -186,7 +188,7 @@ body.playing details{display:none}
 
 <script>
 {
-const VER='2026-12-11f';
+const VER='2026-12-11g';
 // one id per browser (shared by all its tabs): one seat per phone
 const DEV=(()=>{try{let d=localStorage.getItem('cb2-dev');if(!d){d=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36));localStorage.setItem('cb2-dev',d)}return d}catch(_){return Math.random().toString(36).slice(2)}})();
 const N=9,U=64,CS=56,M=8,MID=4;
@@ -198,8 +200,8 @@ const row=y=>Array.from({length:N},(_,x)=>[x,y]),col=x=>Array.from({length:N},(_
 function sides(act,xs){const n=act.length,bx=xs[n][0],tx=xs[n][1],st=[null,null,null,null],side=[0,0,0,0];let b=0,t=0;
  act.forEach((p,i)=>{if(i%2===0){st[p]=[bx[b++],8];side[p]=0}else{st[p]=[tx[t++],0];side[p]=1}});return{st,side}}
 const MODES={
- center:{name:'중앙 깃발',desc:'위·아래 줄 가운데에서 출발해 한가운데 깃발 칸에 먼저 들어가면 승리.',
-  build:act=>{const{st}=sides(act,{2:[[4],[4]],3:[[3,5],[4]],4:[[3,5],[3,5]]});return{start:st,goal:st.map(()=>[[MID,MID]]),view:[0,0,0,0]}}},
+ center:{name:'중앙 깃발',desc:'위·아래 줄 가운데에서 출발해 한가운데 깃발 칸에 먼저 들어가면 승리. 내 말은 항상 아래에서 위로 가요.',
+  build:act=>{const{st,side}=sides(act,{2:[[4],[4]],3:[[3,5],[4]],4:[[3,5],[3,5]]});return{start:st,goal:st.map(()=>[[MID,MID]]),view:side.map(sd=>sd?180:0)}}},
  opposite:{name:'맞은편으로',desc:'아래나 위 끝 줄에서 출발해 맞은편 끝 줄에 먼저 닿으면 승리. 내 말은 항상 아래에서 위로 가요.',
   build:act=>{const{st,side}=sides(act,{2:[[4],[4]],3:[[2,6],[4]],4:[[2,6],[2,6]]});return{start:st,goal:side.map(sd=>sd?row(8):row(0)),view:side.map(sd=>sd?180:0)}}},
  race:{name:'위로 경주',desc:'모두 맨 아래 줄에서 출발해 맨 위 줄에 먼저 닿으면 승리.',
@@ -468,7 +470,7 @@ function boardCtx(){
  return applyMode({mode,active:a});
 }
 function flag(x,y,sc){const c=ctr(x),d=ctr(y);
- return`<g transform="translate(${c},${d}) scale(${sc})"><line x1="-8" y1="14" x2="-8" y2="-14" stroke="var(--gold)" stroke-width="3" stroke-linecap="round"/><path d="M-7 -14 L12 -7 L-7 0Z" fill="var(--gold)"/></g>`}
+ return`<g transform="translate(${c},${d}) scale(${sc})"><g class="flagg" style="transform:rotate(${-rot}deg)"><line x1="-8" y1="14" x2="-8" y2="-14" stroke="var(--gold)" stroke-width="3" stroke-linecap="round"/><path d="M-7 -14 L12 -7 L-7 0Z" fill="var(--gold)"/></g></g>`}
 function drawCells(){
  const T=boardCtx(),fill=new Array(N*N).fill('var(--cell)');
  let extra='';
@@ -490,9 +492,9 @@ function viewSeat(){
 }
 function updateView(){
  let a=0;
- if(S&&S.mode==='opposite'){const v=viewSeat();if(v!=null){S.vseat=v;a=S.views[v]}}
+ if(S&&S.views.some(x=>x)){const v=viewSeat();if(v!=null){S.vseat=v;a=S.views[v]}}
  while(a-rot>180)a-=360;while(a-rot<-180)a+=360;
- if(a!==rot){rot=a;WORLD.style.transform=`rotate(${rot}deg)`}
+ if(a!==rot){rot=a;WORLD.style.transform=`rotate(${rot}deg)`;document.querySelectorAll('.flagg').forEach(g=>g.style.transform=`rotate(${-rot}deg)`)}
 }
 function draw(){
  updateView();
@@ -525,7 +527,7 @@ const pid=c=>'cbar-v1-'+c;
 // Relay transport: messages go through public MQTT brokers over secure WebSockets (port 443-style web traffic),
 // so it works on school/company networks and mobile data where direct peer-to-peer is blocked.
 // Same API shape as PeerJS (on/connect/send/close/destroy) so the game code stays unchanged.
-const BROKERS=window.CB_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const BROKERS=window.CB_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io/mqtt'];
 const TP='cbar/v1/in/';
 const rnd=()=>Math.random().toString(36).slice(2,12);
 function loadPeer(){return new Promise((res,rej)=>{if(window.mqtt)return res();
@@ -547,8 +549,8 @@ class RelayPeer extends Em{
   for(const url of BROKERS){
    let cli;try{cli=window.mqtt.connect(url,{clientId:'cb_'+rnd(),clean:true,connectTimeout:8000,reconnectPeriod:3000,keepalive:30})}catch(e){continue}
    cli.on('connect',()=>{cli.subscribe(TP+this.id,{qos:1},err=>{if(err||this.dead)return;cli.ready=true;
-    if(!this.opened){this.opened=true;this.emit('open',this.id)}this._flush(cli)})});
-   cli.on('close',()=>{cli.ready=false});
+    if(!this.opened){this.opened=true;this.emit('open',this.id)}this._flush(cli);this.emit('relay')})});
+   cli.on('close',()=>{if(cli.ready){cli.ready=false;this.emit('relay')}});
    cli.on('message',(t,buf)=>this._rx(cli,buf));
    cli.on('error',()=>{});
    this.clis.push(cli);
@@ -579,6 +581,7 @@ class RelayPeer extends Em{
  destroy(){if(this.dead)return;for(const c of Object.values(this.conns))try{c.close()}catch(_){}this.dead=true;
   setTimeout(()=>this.clis.forEach(x=>{try{x.end(true)}catch(_){}}),300)}
  reconnect(){}
+ relays(){return this.clis.filter(c=>c.ready).length+'/'+this.clis.length}
 }
 const Net=()=>window.CB_TestPeer||RelayPeer;
 function tab(t){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('tLocal').hidden=t!=='local';$('tOnline').hidden=t!=='online'}
@@ -604,13 +607,14 @@ async function hostRoom(){
  const code=mkCode(),peer=new (Net())(pid(code));
  NET={role:'host',peer,code,guests:[],seat:0,started:false};
  peer.on('open',()=>{if(NET?.peer!==peer)return;
-  const link=location.origin+location.pathname+'?room='+code;NET.link=link;
+  const link=location.origin+location.pathname+'?room='+code+'&v='+VER;NET.link=link;
   $('roomBox').hidden=false;$('codeTxt').textContent=code;$('linkTxt').textContent=link;
   $('hostStart').hidden=false;lobbyUpdate()});
  peer.on('error',e=>{if(NET?.peer!==peer)return;
   if(e.type==='unavailable-id'){NET=null;peer.destroy();hostRoom();return}
   lobbyMsg(e.type==='network'?'중계 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'연결 오류('+e.type+'). 잠시 후 다시 시도해 주세요.')});
  peer.on('disconnected',()=>{if(NET?.peer===peer){try{peer.reconnect()}catch(_){}}});
+ peer.on('relay',()=>{if(NET?.peer===peer)lobbyUpdate()});
  peer.on('connection',c=>{
   c.on('data',d=>hostData(c,d));
   c.on('close',()=>hostClose(c));
@@ -620,7 +624,8 @@ async function hostRoom(){
 function lobbyUpdate(){
  if(!NET||NET.role!=='host')return;
  const n=1+NET.guests.length;
- if(!NET.started){lobbyMsg(n<2?`친구가 들어오길 기다리는 중… 코드나 링크를 보내세요. (모드: ${MODES[mode].name})`:`${n}명 모였어요. 위에서 모드를 고르고 시작하세요. (최대 4명)`);$('hostStart').disabled=n<2;drawCells()}
+ const rl=NET.peer.relays?` · 중계 서버 ${NET.peer.relays()} 연결`:'';
+ if(!NET.started){lobbyMsg((n<2?`친구가 들어오길 기다리는 중… 코드나 링크를 보내세요. (모드: ${MODES[mode].name})`:`${n}명 모였어요. 위에서 모드를 고르고 시작하세요. (최대 4명)`)+rl);$('hostStart').disabled=n<2;drawCells()}
  for(const c of NET.guests)if(c.open)c.send({t:'lobby',n,mode});
 }
 $('shareBtn').onclick=async()=>{if(!NET?.link)return;
@@ -705,7 +710,7 @@ async function joinRoom(code){
    else lobbyMsg('방장과 연결이 끊겼어요.')});
  });
  peer.on('error',e=>{if(NET?.peer!==peer)return;clearTimeout(tmo);
-  backToJoin(e.type==='peer-unavailable'?'방을 찾을 수 없어요. 코드를 확인하고, 방장 폰에서 대기실 화면이 켜져 있는지 확인해 주세요.':e.type==='network'?'중계 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'연결 오류('+e.type+'). 다시 시도해 주세요.')});
+  backToJoin(e.type==='peer-unavailable'?'방을 찾을 수 없어요. ① 코드가 맞는지 ② 방장 폰 화면이 대기실에서 켜져 있는지 ③ 두 사람의 버전 번호(아래)가 같은지 확인해 주세요. 버전이 다르면 새로고침하세요(PC는 Ctrl+F5).':e.type==='network'?'중계 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.':'연결 오류('+e.type+'). 다시 시도해 주세요.')});
 }
 function guestData(d){
  if(!NET||NET.role!=='guest'||!d||typeof d!=='object')return;
@@ -738,7 +743,9 @@ $('joinBtn').onclick=()=>joinRoom($('codeIn').value);
 $('codeIn').addEventListener('keydown',e=>{if(e.key==='Enter')joinRoom($('codeIn').value)});
 
 drawSetup();drawModes();drawCells();draw();
-{const q=new URLSearchParams(location.search).get('room');if(q){tab('online');$('codeIn').value=q.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5);$('joinHint').textContent='초대받은 방 코드가 입력돼 있어요. 「참가」를 누르면 들어가요.'}}
+$('verTxt').textContent=VER;
+{const q=new URLSearchParams(location.search).get('room');if(q){tab('online');$('codeIn').value=q.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5);const qv=new URLSearchParams(location.search).get('v');
+ $('joinHint').textContent=qv&&qv!==VER?`방장 버전(${qv.slice(0,20)})과 내 버전(${VER})이 달라요. 새로고침(PC는 Ctrl+F5)한 뒤 참가하세요. 방장도 최신인지 확인해 주세요.`:'초대받은 방 코드가 입력돼 있어요. 「참가」를 누르면 들어가요.'}}
 }
 </script>
 </body>
