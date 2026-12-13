@@ -286,7 +286,7 @@ $('overClose').onclick=()=>{$('over').hidden=true};
 function newGame(active,tps,m){
  epoch++;
  const md=m||mode;
- S=applyMode({mode:md,flag:md==='rflag'?randFlag():null,active,turn:0,types:(tps||types).slice(),gid:Date.now(),left:[0,1,2,3].map(()=>WALLS[active.length]),
+ S=applyMode({mode:md,flag:md==='rflag'?randFlag():null,active,turn:Math.floor(Math.random()*active.length),types:(tps||types).slice(),gid:Date.now(),left:[0,1,2,3].map(()=>WALLS[active.length]),
   walls:new Set(),last:null,over:false,hist:[],log:[]});
  S.pos=[0,1,2,3].map(p=>S.start[p]?S.start[p].slice():[0,0]);
  $('setup').hidden=true;$('play').hidden=false;$('over').hidden=true;
